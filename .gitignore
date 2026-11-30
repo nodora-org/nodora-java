@@ -1,0 +1,14 @@
+# Maven build output
+target/
+dist/
+
+# Native engine artifacts (built per platform by build/build-native.* or CI)
+runtimes/
+
+# IDE
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/

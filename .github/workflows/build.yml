@@ -1,0 +1,143 @@
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.24.x"
+  JAVA_VERSION: "17"
+
+jobs:
+  native:
+    name: native ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86-64
+            os: ubuntu-22.04
+            goarch: amd64
+            shell: bash
+          - platform: linux-aarch64
+            os: ubuntu-22.04-arm
+            goarch: arm64
+            shell: bash
+          - platform: darwin-x86-64
+            os: macos-15
+            goarch: amd64
+            cc: "clang -arch x86_64"
+            shell: bash
+            cross: true
+          - platform: darwin-aarch64
+            os: macos-15
+            goarch: arm64
+            shell: bash
+          - platform: win32-x86-64
+            os: windows-latest
+            goarch: amd64
+            shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Build native engine (unix)
+        if: matrix.shell == 'bash'
+        env:
+          GOARCH: ${{ matrix.goarch }}
+          CC: ${{ matrix.cc }}
+        run: bash build/build-native.sh
+
+      - name: Build native engine (windows)
+        if: matrix.shell == 'pwsh'
+        run: pwsh build/build-native.ps1
+
+      # The cross-compiled engine cannot be loaded by the runner's JVM.
+      - name: Test
+        if: ${{ !matrix.cross }}
+        shell: bash
+        run: ./mvnw -B -ntp test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtimes-${{ matrix.platform }}
+          path: runtimes/${{ matrix.platform }}/*
+          if-no-files-found: error
+
+  package:
+    name: package jar
+    needs: native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+
+      - name: Download native artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Assemble runtimes/
+        run: |
+          set -eux
+          for dir in artifacts/runtimes-*; do
+            platform="${dir#artifacts/runtimes-}"
+            mkdir -p "runtimes/$platform"
+            cp "$dir"/* "runtimes/$platform/"
+          done
+          find runtimes -type f
+
+      - name: Package
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # Tag drives the version so the jar and the tag can't diverge.
+            echo "REVISION=-Drevision=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            ./mvnw -B -ntp verify -Drevision="${GITHUB_REF_NAME#v}"
+          else
+            ./mvnw -B -ntp verify
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar
+          path: target/*.jar
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/*.jar
+          fail_on_unmatched_files: true
+
+      - name: Publish to Maven Central
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: ./mvnw -B -ntp deploy -Prelease -DskipTests $REVISION
