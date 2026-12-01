@@ -1,5 +1,6 @@
 package org.nodora;
 
+import com.sun.jna.Callback;
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
 import com.sun.jna.Pointer;
@@ -29,16 +30,33 @@ final class NativeMethods {
     // are owned by the caller and must be released with NodoraFree, so they are
     // mapped as raw pointers rather than String.
 
-    static native Pointer NodoraCompile(byte[] src);
-
-    static native Pointer NodoraNewEvaluator(byte[] rulesetJson);
-
     // `long long` in C: always 64 bits, hence long rather than NativeLong.
+    static native long NodoraNewEngine();
+
+    static native void NodoraDestroyEngine(long engine);
+
+    static native Pointer NodoraEngineRegisterFunction(long engine, byte[] specJson, long functionId, HostFn callback);
+
+    static native Pointer NodoraEngineCompile(long engine, byte[] src);
+
+    static native Pointer NodoraEngineNewEvaluator(long engine, byte[] rulesetJson);
+
     static native Pointer NodoraEvaluate(long id, byte[] ruleName, byte[] inputJson);
 
     static native void NodoraDestroyEvaluator(long id);
 
     static native void NodoraFree(Pointer p);
+
+    static native Pointer NodoraAlloc(long size);
+
+    /**
+     * Invokes the function registered under {@code functionId}. {@code args} is a
+     * JSON array owned by the engine; the result is an envelope allocated with
+     * {@link #NodoraAlloc}, which the engine frees.
+     */
+    interface HostFn extends Callback {
+        Pointer invoke(long functionId, Pointer args);
+    }
 
     /** Encodes a string as a null-terminated UTF-8 buffer. */
     static byte[] toCString(String value) {

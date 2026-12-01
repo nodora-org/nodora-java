@@ -15,10 +15,14 @@ import java.util.Objects;
  * its evaluations have finished.
  */
 public final class Evaluator implements AutoCloseable {
-    private final EvaluatorHandle handle;
+    private final NativeHandle handle;
 
-    Evaluator(long id) {
-        handle = new EvaluatorHandle(this, id);
+    // Keeps the functions alive, even if the engine is gone.
+    private final FunctionTable functions;
+
+    Evaluator(FunctionTable functions, long id) {
+        this.functions = functions;
+        handle = new NativeHandle(this, id, NativeMethods::NodoraDestroyEvaluator);
     }
 
     /**
@@ -29,7 +33,8 @@ public final class Evaluator implements AutoCloseable {
      * @param input any serializable object (a map, a bean, ...) describing the
      *     rule input. Becomes the {@code input} object visible to the rule. May
      *     be {@code null}.
-     * @throws NodoraException if the input cannot be serialized or evaluation fails
+     * @throws NodoraException if the input cannot be serialized or evaluation
+     *     fails. If a custom function threw an exception, it is the cause.
      * @throws IllegalStateException if this evaluator is closed
      */
     public EvaluationResult evaluate(String rule, Object input) {
@@ -63,7 +68,8 @@ public final class Evaluator implements AutoCloseable {
 
         JsonNode data;
         try {
-            data = Engine.call(() -> NativeMethods.NodoraEvaluate(handle.id(), ruleC, inputC));
+            data = FunctionTable.withFailures(() -> Bridge.call(
+                    () -> NativeMethods.NodoraEvaluate(handle.id(), ruleC, inputC)));
         } finally {
             // Keeps `this` reachable for the duration of the native call, so the
             // handle cannot be reclaimed under it (Reference.reachabilityFence

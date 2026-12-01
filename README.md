@@ -10,14 +10,14 @@ Maven:
 <dependency>
   <groupId>org.nodora</groupId>
   <artifactId>nodora</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("org.nodora:nodora:0.3.0")
+implementation("org.nodora:nodora:0.4.0")
 ```
 
 Requires Java 8+.
@@ -48,13 +48,15 @@ native access warning.
 import java.util.Map;
 import org.nodora.*;
 
-Ruleset ruleset = Nodora.compile("""
+Engine engine = new Engine();
+
+Ruleset ruleset = engine.compile("""
     rule AdultCheck {
         out is_adult = input.age >= 18
     }
     """);
 
-try (Evaluator evaluator = ruleset.createEvaluator()) {
+try (Evaluator evaluator = engine.createEvaluator(ruleset)) {
     EvaluationResult result = evaluator.evaluate("AdultCheck", Map.of("age", 21));
 
     System.out.println(result.output("is_adult", Boolean.class)); // true
@@ -107,21 +109,65 @@ A precompiled ruleset (e.g. the output of `nodora compile`) can be loaded
 without recompiling the source:
 
 ```java
-Ruleset ruleset = Nodora.fromJson(rulesetJson);
+Ruleset ruleset = Ruleset.fromJson(rulesetJson);
 ```
 
-The evaluator owns a native handle, so close it when you are done
-(try-with-resources is the easiest way). A single evaluator can be reused across
-many inputs and shared between threads.
+Engines and evaluators own native handles, so close them when you are done
+(try-with-resources is the easiest way). Most applications need a single engine.
+Both can be reused and shared between threads, and evaluators keep working after
+their engine is closed.
+
+### Custom functions
+
+Rules can call functions implemented in Java:
+
+```java
+engine.register(
+    FunctionSpec.of("risk", "score")
+        .arg("amount", Type.NUMBER)
+        .optionalArg("country", Type.STRING)
+        .returns(Type.NUMBER),
+    args -> {
+        double amount = args.get(0, Double.class);
+        return args.has(1) ? amount / 50 : amount / 100;
+    });
+
+Ruleset ruleset = engine.compile("""
+    rule Review {
+        out flagged = risk::score(input.amount, input.country) > 10
+    }
+    """);
+```
+
+Arguments are read as Java types, and the result is serialized to JSON with
+Jackson. Return `HostFunction.UNDEFINED` for a result that is undefined rather
+than `null`. If the function throws, the evaluation fails with a
+`NodoraException` that has the exception as its cause.
+
+Functions are called on the thread that evaluates the rule, possibly on several
+threads at once, so keep them fast and thread-safe. They are never called while
+compiling.
+
+Functions belong to the engine they are registered in, and are provided by the
+engine a ruleset is evaluated with. To test a ruleset, evaluate it with an engine
+that has fakes:
+
+```java
+Engine fakes = new Engine().register(spec, args -> 42);
+Evaluator evaluator = fakes.createEvaluator(ruleset);
+```
 
 ## API
 
 | Member                                             | Purpose                                    |
 | -------------------------------------------------- | ------------------------------------------ |
-| `Nodora.compile(source)`                           | Compile Nodora source to a ruleset.        |
-| `Nodora.fromJson(json)`                            | Load a precompiled ruleset.                |
+| `Engine.compile(source)`                           | Compile Nodora source to a ruleset.        |
+| `Engine.createEvaluator(ruleset)`                  | Build a reusable evaluator.                |
+| `Engine.register(spec, function)`                  | Register a custom function.                |
+| `FunctionSpec`, `Type`                             | Describe a custom function.                |
+| `HostFunction`, `Arguments`                        | Implement a custom function.               |
+| `Ruleset.fromJson(json)`                           | Load a precompiled ruleset.                |
 | `Ruleset.toJson()` / `toJsonNode()`                | Serialize the ruleset back to JSON.        |
-| `Ruleset.createEvaluator()`                        | Build a reusable evaluator.                |
 | `Evaluator.evaluate(rule, input)`                  | Run a rule against any serializable input. |
 | `Evaluator.evaluateJson(rule, json)`               | Run a rule against a raw JSON input.       |
 | `EvaluationResult.output(name, type)`              | Read one output as a Java type.            |

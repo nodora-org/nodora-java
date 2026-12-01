@@ -15,6 +15,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 class SignalDispatcherTest {
+    private static final Engine ENGINE = new Engine();
+
     private static EmittedSignal signal(String name, Object... args) {
         return new EmittedSignal(name, new ObjectMapper().convertValue(
                 args, new TypeReference<List<JsonNode>>() { }));
@@ -26,7 +28,7 @@ class SignalDispatcherTest {
 
     @Test
     void routesEngineSignals() {
-        Ruleset ruleset = Nodora.compile(
+        Ruleset ruleset = ENGINE.compile(
                 "signal Greet(name)\n"
                 + "signal Ping()\n"
                 + "rule R {\n emit Greet(input.name)\n emit Ping()\n }");
@@ -35,7 +37,7 @@ class SignalDispatcherTest {
         signals.on("Greet", s -> seen.add("greet:" + s.arg(0, String.class)));
         signals.onAny(s -> seen.add("any:" + s.getName() + s.getArgs().size()));
 
-        try (Evaluator evaluator = ruleset.createEvaluator()) {
+        try (Evaluator evaluator = ENGINE.createEvaluator(ruleset)) {
             EvaluationResult result = evaluator.evaluate("R", Collections.singletonMap("name", "Alice"));
             assertEquals(3, signals.dispatch(result));
         }
