@@ -27,13 +27,11 @@ Requires Java 8+.
 The native engine ships inside the jar and is loaded automatically through
 [JNA](https://github.com/java-native-access/jna). Prebuilt for:
 
-| Platform         |     |
-| ---------------- | --- |
-| `linux-x86-64`   | ✅  |
-| `linux-aarch64`  | ✅  |
-| `darwin-x86-64`  | ✅  |
-| `darwin-aarch64` | ✅  |
-| `win32-x86-64`   | ✅  |
+- `linux-x86-64`
+- `linux-aarch64`
+- `darwin-x86-64`
+- `darwin-aarch64`
+- `win32-x86-64`
 
 Other platforms build from source (needs Go 1.24+ with cgo), see
 [Development](#development). To load an engine from elsewhere, point
@@ -143,6 +141,10 @@ Arguments are read as Java types, and the result is serialized to JSON with
 Jackson. Return `HostFunction.UNDEFINED` for a result that is undefined rather
 than `null`. If the function throws, the evaluation fails with a
 `NodoraException` that has the exception as its cause.
+
+Arguments and results cross the native boundary as JSON on every call, so the
+cost grows with their size. Pass only the fields the function needs rather than
+large objects or arrays.
 
 Functions are called on the thread that evaluates the rule, possibly on several
 threads at once, so keep them fast and thread-safe. They are never called while
