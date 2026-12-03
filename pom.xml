@@ -33,7 +33,7 @@
 
   <properties>
     <!-- CI overrides this from the git tag with -Drevision=x.y.z -->
-    <revision>0.4.1</revision>
+    <revision>0.4.2</revision>
     <maven.compiler.release>8</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <jackson.version>2.21.9</jackson.version>

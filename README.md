@@ -10,14 +10,14 @@ Maven:
 <dependency>
   <groupId>org.nodora</groupId>
   <artifactId>nodora</artifactId>
-  <version>0.4.1</version>
+  <version>0.4.2</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("org.nodora:nodora:0.4.1")
+implementation("org.nodora:nodora:0.4.2")
 ```
 
 Requires Java 8+.
