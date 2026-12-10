@@ -1,5 +1,6 @@
 package org.nodora;
 
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -67,13 +68,44 @@ public final class Engine implements AutoCloseable {
      * @throws IllegalStateException if this engine is closed
      */
     public Ruleset compile(String source) {
+        return compile(source, null);
+    }
+
+    /**
+     * Compiles Nodora source into a {@link Ruleset}, with the schemas that its
+     * rules' input can be declared with ({@code rule R for Applicant { ... }}).
+     * The ruleset keeps the schemas it uses, and its evaluators reject input
+     * that does not match them.
+     *
+     * <pre>{@code
+     * Map<String, String> schemas = Map.of("app.schema", "Applicant { age: number }");
+     * Ruleset ruleset = engine.compile("rule R for Applicant { out ok = input.age >= 18 }", schemas);
+     * }</pre>
+     *
+     * @param source the Nodora source to compile
+     * @param schemas schema sources by name, which appears in error messages;
+     *     errors are reported in the map's iteration order. May be null or empty.
+     * @throws NodoraException if the source or a schema fails to compile
+     * @throws IllegalStateException if this engine is closed
+     */
+    public Ruleset compile(String source, Map<String, String> schemas) {
         byte[] src = NativeMethods.toCString(Objects.requireNonNull(source, "source"));
+        byte[] schemasJson = schemas == null || schemas.isEmpty() ? null : NativeMethods.toCString(schemasJson(schemas));
         ensureOpen();
         try {
-            return new Ruleset(Bridge.call(() -> NativeMethods.NodoraEngineCompile(handle.id(), src)));
+            return new Ruleset(Bridge.call(
+                    () -> NativeMethods.NodoraEngineCompileWithSchemas(handle.id(), src, schemasJson)));
         } finally {
             keepReachable();
         }
+    }
+
+    private static String schemasJson(Map<String, String> schemas) {
+        for (Map.Entry<String, String> schema : schemas.entrySet()) {
+            Objects.requireNonNull(schema.getKey(), "schema name");
+            Objects.requireNonNull(schema.getValue(), () -> "schema \"" + schema.getKey() + "\"");
+        }
+        return Json.write(schemas);
     }
 
     /**

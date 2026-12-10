@@ -39,6 +39,8 @@ final class NativeMethods {
 
     static native Pointer NodoraEngineCompile(long engine, byte[] src);
 
+    static native Pointer NodoraEngineCompileWithSchemas(long engine, byte[] src, byte[] schemasJson);
+
     static native Pointer NodoraEngineNewEvaluator(long engine, byte[] rulesetJson);
 
     static native Pointer NodoraEvaluate(long id, byte[] ruleName, byte[] inputJson);

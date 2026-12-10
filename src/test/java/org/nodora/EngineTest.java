@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -292,6 +293,54 @@ class EngineTest {
                 assertEquals("fake", b.evaluate("R", null).output("r", String.class));
                 assertEquals("real", a.evaluate("R", null).output("r", String.class));
             }
+        }
+    }
+
+    private static final Map<String, String> SCHEMAS =
+            Collections.singletonMap("test.schema", "T { x: number, u: U }\nU { y: string }");
+
+    @Test
+    void compilesWithSchemas() {
+        try (Engine engine = new Engine()) {
+            Ruleset ruleset = engine.compile("rule R for T { out r = input.u.y }", SCHEMAS);
+            try (Evaluator evaluator = engine.createEvaluator(Ruleset.fromJson(ruleset.toJson()))) {
+                Map<String, Object> input = new HashMap<>();
+                input.put("x", 1);
+                input.put("u", Collections.singletonMap("y", "ok"));
+                assertEquals("ok", evaluator.evaluate("R", input).output("r", String.class));
+
+                NodoraException e = assertThrows(NodoraException.class,
+                        () -> evaluator.evaluate("R", Collections.singletonMap("x", "1")));
+                assertEquals("input does not match schema T:\n"
+                        + "  input.u: missing required field\n"
+                        + "  input.x: expected number, got string", e.getMessage());
+            }
+        }
+    }
+
+    @Test
+    void schemaErrors() {
+        try (Engine engine = new Engine()) {
+            String typed = "rule R for T { out r = input.x }";
+            for (Map<String, String> none : Arrays.asList(null, Collections.<String, String>emptyMap())) {
+                NodoraException e = assertThrows(NodoraException.class, () -> engine.compile(typed, none));
+                assertTrue(e.getMessage().contains("no schema was provided"), e.getMessage());
+            }
+
+            NodoraException e = assertThrows(NodoraException.class,
+                    () -> engine.compile("rule R for T { out r = input.z }", SCHEMAS));
+            assertTrue(e.getMessage().contains("unknown property 'z' on 'input' (T)"), e.getMessage());
+
+            Map<String, String> bad = new LinkedHashMap<>();
+            bad.put("b.schema", "B { x: Missing }");
+            bad.put("a.schema", "A {\n  x: Missing\n}");
+            e = assertThrows(NodoraException.class, () -> engine.compile(typed, bad));
+            assertEquals("b.schema:1:8: unknown type \"Missing\"\na.schema:2:6: unknown type \"Missing\"",
+                    e.getMessage());
+
+            Map<String, String> nullSource = new HashMap<>();
+            nullSource.put("a.schema", null);
+            assertThrows(NullPointerException.class, () -> engine.compile(typed, nullSource));
         }
     }
 

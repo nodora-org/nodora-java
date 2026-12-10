@@ -10,14 +10,14 @@ Maven:
 <dependency>
   <groupId>org.nodora</groupId>
   <artifactId>nodora</artifactId>
-  <version>0.4.2</version>
+  <version>0.6.1</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("org.nodora:nodora:0.4.2")
+implementation("org.nodora:nodora:0.6.1")
 ```
 
 Requires Java 8+.
@@ -115,6 +115,23 @@ Engines and evaluators own native handles, so close them when you are done
 Both can be reused and shared between threads, and evaluators keep working after
 their engine is closed.
 
+### Input schemas
+
+A rule can declare the shape of its input with a schema (`rule R for T`). Pass
+the schema sources to `compile`, keyed by a name that appears in error messages:
+
+```java
+Ruleset ruleset = engine.compile("""
+    rule AdultCheck for Applicant {
+        out is_adult = input.age >= 18
+    }
+    """, Map.of("app.schema", "Applicant { age: number, name: string }"));
+```
+
+A rule that reads a field the schema does not declare fails to compile, and
+`evaluate` throws a `NodoraException` when a required field is missing or has
+the wrong type. Extra fields in the input are allowed.
+
 ### Custom functions
 
 Rules can call functions implemented in Java:
@@ -164,6 +181,7 @@ Evaluator evaluator = fakes.createEvaluator(ruleset);
 | Member                                             | Purpose                                    |
 | -------------------------------------------------- | ------------------------------------------ |
 | `Engine.compile(source)`                           | Compile Nodora source to a ruleset.        |
+| `Engine.compile(source, schemas)`                  | Compile with input schemas.                |
 | `Engine.createEvaluator(ruleset)`                  | Build a reusable evaluator.                |
 | `Engine.register(spec, function)`                  | Register a custom function.                |
 | `FunctionSpec`, `Type`                             | Describe a custom function.                |
