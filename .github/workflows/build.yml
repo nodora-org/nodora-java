@@ -29,13 +29,13 @@ jobs:
             goarch: arm64
             shell: bash
           - platform: darwin-x86-64
-            os: macos-15
+            os: macos-26
             goarch: amd64
             cc: "clang -arch x86_64"
             shell: bash
             cross: true
           - platform: darwin-aarch64
-            os: macos-15
+            os: macos-26
             goarch: arm64
             shell: bash
           - platform: win32-x86-64
@@ -59,6 +59,7 @@ jobs:
         env:
           GOARCH: ${{ matrix.goarch }}
           CC: ${{ matrix.cc }}
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: bash build/build-native.sh
 
       - name: Build native engine (windows)
